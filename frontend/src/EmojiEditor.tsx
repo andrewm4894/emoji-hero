@@ -52,7 +52,7 @@ export function EmojiEditor({ emoji, mode, onSave, onClose }: {
   </dialog>;
 }
 
-function SlackReaction({ imageUrl }: { imageUrl: string }) {
+export function SlackReaction({ imageUrl }: { imageUrl: string }) {
   const tooltipId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const tooltip = useRef<HTMLDivElement>(null);
