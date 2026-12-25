@@ -1,7 +1,8 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, type ReactNode } from "react";
 import { streamChat, editImage, apiUrl, type EmojiReady, type SearchResult } from "./api";
 import { EmojiCard, EmojiEditor } from "./EmojiEditor";
 import { reportError, trackEvent } from "./posthog";
+import { TextEmoji, TextEmojiTile, type TextEmojiValue } from "./TextEmoji";
 import "./App.css";
 
 interface Message {
@@ -11,6 +12,7 @@ interface Message {
   results?: SearchResult[];
   interrupted?: boolean;
   hiddenResults?: string[];
+  textEmoji?: TextEmojiValue;
 }
 
 const SUGGESTIONS = [
@@ -34,7 +36,9 @@ function restore(): {sessionId: string; messages: Message[]} {
     const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (value && typeof value.sessionId === "string" && Array.isArray(value.messages)) {
       return {...value, messages: value.messages.filter((m: Message) =>
-        ["user", "assistant"].includes(m.role) && typeof m.content === "string" && Array.isArray(m.emojis))};
+        ["user", "assistant"].includes(m.role) && typeof m.content === "string" && Array.isArray(m.emojis)).map((m: Message) => ({...m,
+          textEmoji: m.textEmoji && typeof m.textEmoji.text === "string" && /^#[a-f0-9]{6}$/i.test(m.textEmoji.color)
+            ? m.textEmoji : undefined}))};
     }
   } catch { /* Storage may be unavailable. */ }
   return {sessionId: crypto.randomUUID(), messages: []};
@@ -90,7 +94,8 @@ function App() {
     stickToBottom.current = true;
     setInput(""); setIsStreaming(true); setStatus("Working…");
     setMessages((prev) => [...prev, {role: "user", content: text, emojis: []},
-      {role: "assistant", content: "", emojis: [], interrupted: true}]);
+      {role: "assistant", content: "", emojis: [], interrupted: true,
+        ...(prev.length === 0 ? {textEmoji: {text, color: "#242424"}} : {})}]);
     const abort = new AbortController(); controller.current = abort;
     trackEvent("chat_message_sent", {message_length: text.length});
     const history = messages.slice(-30).map((m) => ({role: m.role, content: m.content +
@@ -124,6 +129,21 @@ function App() {
         content: m.content + (m.content ? "\n\n" : "") + (abort.signal.aborted ? "Stopped." : (error as Error).message)} : m));
     } finally { busy.current = false; setIsStreaming(false); setStatus(""); controller.current = null; }
   };
+
+  function updateText(index: number, change: Partial<TextEmojiValue>) {
+    setMessages(prev => prev.map((m, i) => i === index && m.textEmoji
+      ? {...m, textEmoji: {...m.textEmoji, ...change}} : m));
+  }
+
+  function openText(index: number) {
+    stickToBottom.current = false;
+    updateText(index, {used: true});
+    requestAnimationFrame(() => document.getElementById(`text-emoji-${index}`)?.scrollIntoView({block: "nearest"}));
+  }
+
+  // Text is only another suggestion, after the images.
+  const textTile = (msg: Message, index: number) => msg.textEmoji && !msg.textEmoji.hidden
+    ? <TextEmojiTile value={msg.textEmoji} onUse={() => openText(index)} onHide={() => updateText(index, {hidden: true})} /> : null;
 
   async function selectImage(result: SearchResult) {
     if (busy.current) return;
@@ -206,7 +226,10 @@ function App() {
             <div key={i} className={`message ${msg.role}`}>
               <span className="message-author">{msg.role === "user" ? "You" : "Emoji Hero"}</span>
               {msg.content && <div>{msg.content.replace(/\/?api\/download\/[a-f0-9]{12}/g, "")}</div>}
-              {msg.results && <SearchGallery results={msg.results} hidden={msg.hiddenResults || []} onHide={(id) => setMessages(prev => prev.map((m, index) => index === i ? {...m, hiddenResults: [...new Set([...(m.hiddenResults || []), id])]} : m))} disabled={isStreaming} onSelect={selectImage} />}
+              {msg.results && <SearchGallery results={msg.results} hidden={msg.hiddenResults || []} onHide={(id) => setMessages(prev => prev.map((m, index) => index === i ? {...m, hiddenResults: [...new Set([...(m.hiddenResults || []), id])]} : m))} disabled={isStreaming} onSelect={selectImage} textTile={textTile(msg, i)} />}
+              {!msg.results && !(isStreaming && i === messages.length - 1) && msg.textEmoji && !msg.textEmoji.hidden &&
+                <div className="search-gallery">{textTile(msg, i)}</div>}
+              {msg.textEmoji?.used && <TextEmoji id={`text-emoji-${i}`} value={msg.textEmoji} onChange={change => updateText(i, change)} />}
               {msg.emojis.map(emoji => <EmojiCard key={emoji.image_id} emoji={emoji} disabled={isStreaming} onEdit={mode => setEditor({emoji, mode})} />)}
               {msg.interrupted && !isStreaming && <p className="muted">Response interrupted. Send your request again to continue.</p>}
             </div>
@@ -264,16 +287,17 @@ function toolLabel(tool: string): string {
   return "Editing…";
 }
 
-function SearchGallery({results, hidden, onHide, disabled, onSelect}: {results: SearchResult[]; hidden: string[]; onHide: (id: string) => void; disabled: boolean; onSelect: (result: SearchResult) => void}) {
+function SearchGallery({results, hidden, onHide, disabled, onSelect, textTile}: {textTile: ReactNode; results: SearchResult[]; hidden: string[]; onHide: (id: string) => void; disabled: boolean; onSelect: (result: SearchResult) => void}) {
   const available = results.filter(r => !hidden.includes(r.image_id));
   return <div className="search-gallery-wrap">
-    {available.length ? <div className="search-gallery">{available.map((result, index) => <div className="search-tile" key={result.image_id}>
+    {!available.length && <p>No usable images. Try a different search.</p>}
+    {(available.length > 0 || textTile) && <div className="search-gallery">{available.map((result, index) => <div className="search-tile" key={result.image_id}>
       <button disabled={disabled} className="select-image" onClick={() => onSelect(result)} aria-label={`Select image ${index + 1}: ${result.description}`}>
         <img src={apiUrl(result.image_url)} alt={result.description} onError={() => onHide(result.image_id)} />
         <span>Use image</span>
       </button>
       <button className="hide-result" onClick={() => onHide(result.image_id)}>Hide result</button>
-    </div>)}</div> : <p>No usable images. Try a different search.</p>}
+    </div>)}{textTile}</div>}
     {hidden.length > 0 && <p className="muted">{hidden.length} unavailable or hidden {hidden.length === 1 ? "result" : "results"}.</p>}
   </div>;
 }

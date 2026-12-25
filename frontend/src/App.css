@@ -267,3 +267,45 @@ button:disabled { opacity: .4; cursor: default; }
 .overlay-text { position: absolute; left: 8px; right: 8px; text-align: center; color: white; -webkit-text-stroke: 1px black; font-weight: bold; line-height: 1.1; overflow-wrap: anywhere; }
 .overlay-text.bottom { bottom: 8px; }.overlay-text.top { top: 8px; }.overlay-text.center { top: 50%; transform: translateY(-50%); }
 @media(max-width: 480px) { .search-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); }.large-preview { width: 150px; height: 150px; }.result-previews { gap: 16px; } }
+
+
+/* Match existing result cards; the local download is the primary action. */
+.text-emoji-result { max-width: 100%; }
+.text-emoji-result h3 { font-size: 14px; font-weight: 500; }
+.text-emoji-result > .muted { margin: 2px 0 14px; }
+.result-actions .text-emoji-download {
+  display: inline-block;
+  padding: 9px 12px;
+  background: var(--text);
+  color: var(--bg);
+  border-radius: 6px;
+  text-decoration: none;
+}
+.text-emoji-controls { margin-top: 16px; }
+.text-emoji-controls label { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-size: 12px; }
+.text-emoji-controls textarea {
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  max-height: 144px;
+  padding: 9px;
+  font: inherit;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.text-emoji-controls input[type=color] { width: 48px; height: 36px; cursor: pointer; }
+.text-emoji-result.editing .result-previews {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+  padding: 8px 0;
+}
+.text-emoji-result.editing .large-preview { width: 96px; height: 96px; }
+@media(max-width: 380px) {
+  .text-emoji-result { padding: 14px; }
+  .text-emoji-result .large-preview { width: 128px; height: 128px; }
+  .text-emoji-result .result-previews { gap: 12px; }
+}
