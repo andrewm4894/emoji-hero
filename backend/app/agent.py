@@ -25,7 +25,8 @@ class EmojiDeps(BaseModel):
 
 
 SYSTEM_PROMPT = """Help users find and edit Slack emoji. Be concise and factual.
-Search immediately unless the request is ambiguous. Search results are shown as clickable
+If the conversation has no images yet, treat the message as something to search for and
+search immediately, even if it is just a short phrase such as "ship it". Search results are shown as clickable
 cards by the app: do not repeat image markdown, numbered lists, or URLs. After a
 search, say only "Select an image to continue." If there are no results, suggest
 another search.
