@@ -7,7 +7,7 @@ from pydantic_ai import Agent, RunContext
 from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.providers.openai import OpenAIProvider
 
-from app.config import settings
+from app.config import Settings, settings
 from app.image_processing import (
     IMAGE_METADATA,
     add_text_to_image,
@@ -26,9 +26,13 @@ class EmojiDeps(BaseModel):
 
 SYSTEM_PROMPT = """Help users find and edit Slack emoji. Be concise and factual.
 Search immediately unless the request is ambiguous. Search results are shown as clickable
-cards by the app: do not repeat image markdown, numbered lists, or URLs. Say only
-"Select an image to continue." If there are no results, suggest another search.
+cards by the app: do not repeat image markdown, numbered lists, or URLs. After a
+search, say only "Select an image to continue." If there are no results, suggest
+another search.
 Use the supplied image_id when the user selects an image. Never download it again.
+If the conversation has edited images, the last one is the current image. Apply follow-up
+text changes (wording, position, size, color) to it with add_text, keeping what the user
+did not change. Do not ask them to select it again.
 The UI offers precise crop and text controls. Do not claim to crop a face or object
 unless the user supplied crop coordinates. For a visual crop request, tell them to
 use Crop on the image card. You cannot see image contents or infer crop coordinates.
@@ -43,15 +47,19 @@ openai_client = AsyncOpenAI(
     api_key=settings.openrouter_api_key,
 )
 
-model = OpenAIChatModel(
-    settings.openrouter_model,
-    provider=OpenAIProvider(openai_client=openai_client),
-    settings=OpenAIChatModelSettings(
-        extra_body={"reasoning": {"effort": settings.openrouter_reasoning_effort}}
+
+def build_model(config: Settings, client: AsyncOpenAI) -> OpenAIChatModel:
+    effort = config.openrouter_reasoning_effort
+    return OpenAIChatModel(
+        config.openrouter_model,
+        provider=OpenAIProvider(openai_client=client),
+        settings=OpenAIChatModelSettings(extra_body={"reasoning": {"effort": effort}})
+        if effort
+        else None,
     )
-    if settings.openrouter_reasoning_effort
-    else None,
-)
+
+
+model = build_model(settings, openai_client)
 
 emoji_agent = Agent(
     model,

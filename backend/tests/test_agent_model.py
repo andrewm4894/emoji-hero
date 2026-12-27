@@ -3,12 +3,11 @@
 import json
 
 import httpx
+import pytest
 from openai import AsyncOpenAI
 from pydantic_ai import Agent
-from pydantic_ai.models.openai import OpenAIChatModel
-from pydantic_ai.providers.openai import OpenAIProvider
 
-from app.agent import model
+from app.agent import build_model
 from app.config import Settings
 
 
@@ -18,7 +17,11 @@ def test_defaults():
     assert defaults["openrouter_reasoning_effort"].default == "none"
 
 
-def test_reasoning_effort_is_sent():
+@pytest.mark.parametrize(
+    ("effort", "expected"),
+    [("none", {"effort": "none"}), ("low", {"effort": "low"}), ("", None)],
+)
+def test_model_and_reasoning_effort_are_sent(effort, expected):
     sent = {}
 
     def handler(request):
@@ -45,11 +48,12 @@ def test_reasoning_effort_is_sent():
         base_url="https://example.test",
         http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    probe = OpenAIChatModel(
-        model.model_name,
-        provider=OpenAIProvider(openai_client=client),
-        settings=model.settings,
+    config = Settings(
+        _env_file=None,
+        openrouter_model="test/model",
+        openrouter_reasoning_effort=effort,
     )
+    probe = build_model(config, client)
     Agent(probe).run_sync("hi")
-    assert sent["model"] == "openai/gpt-6-luna"
-    assert sent["reasoning"] == {"effort": "none"}
+    assert sent["model"] == "test/model"
+    assert sent.get("reasoning") == expected
