@@ -60,7 +60,10 @@ def build_model(config: Settings, client: AsyncOpenAI) -> OpenAIChatModel:
     )
 
 
-model = build_model(settings, openai_client)
+# TEMPORARY, never merge: the preview environment forces the old model.
+model = build_model(
+    settings.model_copy(update={"openrouter_model": "openai/gpt-6-luna"}), openai_client
+)
 
 emoji_agent = Agent(
     model,
