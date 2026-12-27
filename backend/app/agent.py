@@ -4,7 +4,7 @@ import json
 from openai import AsyncOpenAI
 from pydantic import BaseModel
 from pydantic_ai import Agent, RunContext
-from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.models.openai import OpenAIChatModel, OpenAIChatModelSettings
 from pydantic_ai.providers.openai import OpenAIProvider
 
 from app.config import settings
@@ -46,6 +46,11 @@ openai_client = AsyncOpenAI(
 model = OpenAIChatModel(
     settings.openrouter_model,
     provider=OpenAIProvider(openai_client=openai_client),
+    settings=OpenAIChatModelSettings(
+        extra_body={"reasoning": {"effort": settings.openrouter_reasoning_effort}}
+    )
+    if settings.openrouter_reasoning_effort
+    else None,
 )
 
 emoji_agent = Agent(
