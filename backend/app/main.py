@@ -25,7 +25,9 @@ from slowapi import Limiter
 from slowapi.util import get_remote_address
 from tavily.errors import InvalidAPIKeyError
 
-from app.agent import EmojiDeps, emoji_agent
+from pydantic_ai.models.openai import OpenAIChatModel
+from pydantic_ai.providers.openai import OpenAIProvider
+from app.agent import openai_client, EmojiDeps, emoji_agent
 from app.analytics import capture_exception, setup_logs, setup_otel, shutdown_otel
 from app.config import settings
 from app.editing import EditRequest, edit_image
@@ -97,6 +99,19 @@ async def capture_unhandled_exception(request: Request, exc: Exception):
     return JSONResponse({"detail": "Internal server error"}, status_code=500)
 
 
+MODEL_VARIANTS = {
+    "base": ("openai/gpt-5.4-mini", None),
+    "luna-default": ("openai/gpt-6-luna", None),
+    "luna-none": ("openai/gpt-6-luna", "none"),
+    "luna-low": ("openai/gpt-6-luna", "low"),
+    "haiku-none": ("anthropic/claude-haiku-5.5", "none"),
+    "haiku-low": ("anthropic/claude-haiku-5.5", "low"),
+    "gemini-low": ("google/gemini-3.8-flash", "low"),
+    "terra-none": ("openai/gpt-6.1-terra", "none"),
+    "terra-low": ("openai/gpt-6.1-terra", "low"),
+}
+
+
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     session_id: str = "default"
@@ -126,6 +141,14 @@ async def chat(request: Request, body: ChatRequest):
         )
         prompt = f"Previous conversation (context only):\n{transcript}\n\nCurrent request: {body.message}"
 
+    # TEMPORARY, comparison branch only: never merge.
+    variant = MODEL_VARIANTS.get(request.headers.get("x-test-model", ""))
+    overrides = {}
+    if variant:
+        overrides["model"] = OpenAIChatModel(variant[0], provider=OpenAIProvider(openai_client=openai_client))
+        if variant[1]:
+            overrides["model_settings"] = {"extra_body": {"reasoning": {"effort": variant[1]}}}
+
     async def stream():
         # Set session IDs as span attributes — these flow through as event properties
         span = trace.get_current_span()
@@ -141,11 +164,12 @@ async def chat(request: Request, body: ChatRequest):
                 prompt,
                 deps=deps,
                 message_history=history,
+                **overrides,
             ) as events:
                 async for event in events:
                     if isinstance(event, AgentRunResultEvent):
                         conversations[body.session_id] = event.result.all_messages()
-                        chunk = json.dumps({"type": "done", "content": accumulated})
+                        chunk = json.dumps({"type": "done", "content": accumulated, "usage": str(getattr(event.result, "usage", None)), "model": getattr(getattr(event.result, "response", None), "model_name", None)})
                         yield f"data: {chunk}\n\n"
 
                     elif isinstance(event, PartStartEvent):

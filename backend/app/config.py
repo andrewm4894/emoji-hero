@@ -23,7 +23,7 @@ class Settings(BaseSettings):
     max_image_age_seconds: int = 3600
 
     # Rate limits
-    chat_rate_limit: str = "20/minute"
+    chat_rate_limit: str = "400/minute"
     download_rate_limit: str = "60/minute"
 
 
