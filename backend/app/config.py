@@ -6,7 +6,9 @@ class Settings(BaseSettings):
 
     # OpenRouter
     openrouter_api_key: str = ""
-    openrouter_model: str = "openai/gpt-5.4-mini"
+    openrouter_model: str = "openai/gpt-6-luna"
+    # Reasoning effort sent to OpenRouter. Empty uses the model's own default.
+    openrouter_reasoning_effort: str = "none"
 
     # Tavily
     tavily_api_key: str = ""
